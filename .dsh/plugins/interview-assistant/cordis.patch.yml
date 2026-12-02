@@ -1,0 +1,3 @@
+- insert:
+    - id: interview-assistant
+      name: '@local/interview-assistant'

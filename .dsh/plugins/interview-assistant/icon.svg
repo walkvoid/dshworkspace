@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" role="img" aria-label="Interview Assistant">
+  <rect x="1" y="1" width="30" height="30" rx="8" fill="#2b3a55"/>
+  <rect x="6" y="12" width="20" height="13" rx="2.5" fill="#f2f5f3"/>
+  <path d="M12 12V8.5A2.5 2.5 0 0 1 14.5 6h3A2.5 2.5 0 0 1 20 8.5V12" fill="none" stroke="#f2f5f3" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M6 16h20" stroke="#2b3a55" stroke-width="1.8"/>
+  <rect x="13" y="18.5" width="6" height="3.5" rx="1.2" fill="#3f9c6a"/>
+</svg>

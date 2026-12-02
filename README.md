@@ -7,6 +7,7 @@ DeepSeek Harness（DSH）的插件与技能集合：一块能用的**金融看�
 | 内容 | 是什么 | 入口 |
 | --- | --- | --- |
 | 金融看板 | DSH 插件 bundle（`.dsh/plugins/financial-dashboard/`） | 左侧栏 / 右侧栏 |
+| 面试助手 | DSH 插件 bundle（`.dsh/plugins/interview-assistant/`） | 左侧栏 / 右侧栏 |
 | 史诗级韭菜 | 技能（`.dsh/skills/9c/`） | `/9c`、`/史诗级韭菜` |
 | A 股日线数据 | 技能 + 数据（`.dsh/skills/fin-data/`） | `/fin-data` |
 | Java 环境准备 | 技能（`.dsh/skills/java-env-prep/`） | `/java-env-prep`、`/环境准备` |
@@ -262,6 +263,16 @@ node .dsh/skills/java-requirement-analysis/scripts/req.mjs validate .requirement
 - 第三方技能（iFinD）不在这里，它有自己的 `mcp_config.json`，见 2.6；
 - 不想要某个 server：删掉对应 `- insert:` 里的条目即可（没有托管块，不需要同步工具）。
 
+### 2.8 面试助手（DSH 插件）
+
+装好后左侧栏出现「面试助手」入口，右侧栏开始页出现「面试助手」卡片；页内五个子标签对应五大模块：
+
+1. 简历准备 · 2. 知识回顾 · 3. 模拟面试 · 4. 简历投递 · 5. 面试复盘
+
+当前为基础框架：页面、五个标签页与左右栏入口都已就位，各模块为占位内容，后续逐个实现。
+本插件自包含（无第三方依赖、无构建步骤），另一台电脑的安装方式见
+[`.dsh/plugins/interview-assistant/README.md`](./.dsh/plugins/interview-assistant/README.md)。
+
 ---
 
 ## 3. 仓库结构
@@ -269,6 +280,7 @@ node .dsh/skills/java-requirement-analysis/scripts/req.mjs validate .requirement
 ```text
 .dsh/                              仓库里只有这一个 .dsh，插件 / 技能都在它下面
 .dsh/plugins/financial-dashboard/  看板插件（bundle 根，含 package.json / cordis.patch.yml）
+.dsh/plugins/interview-assistant/  面试助手插件（bundle 根，含 package.json / cordis.patch.yml）
 .dsh/skills/install-skills.mjs     安装器（装技能，不再需要共享目录）
 .dsh/skills/9c/                    人格技能：SKILL.md + persona / framework / style / eval
 .dsh/skills/9c/scripts/            stock-data / bili-sync / cos-upload / cos-mcp-smoke / knowledge
