@@ -32,6 +32,14 @@ window.__ModuleLoader__.load({
     const SETTINGS_ROUTE = '/interview-assistant/settings';
     /** Host route saving the settings document. */
     const SETTINGS_SAVE_ROUTE = '/interview-assistant/settings/save';
+    /** Host route converting natural language to a cron expression. */
+    const SETTINGS_PARSE_ROUTE = '/interview-assistant/settings/parse';
+    /** Host route serving the knowledge-review content. */
+    const KNOWLEDGE_ROUTE = '/interview-assistant/knowledge';
+    /** Host route syncing .data to Tencent COS via the Agent. */
+    const COS_SYNC_ROUTE = '/interview-assistant/cos-sync';
+    /** Host route validating the COS connection config. */
+    const COS_TEST_ROUTE = '/interview-assistant/cos-test';
 
     const zh = {
       'tab.title': '面试助手',
@@ -46,6 +54,10 @@ window.__ModuleLoader__.load({
       'mod.resume.desc': '上传简历，按目标岗位定制与优化，突出匹配点。',
       'mod.knowledge.title': '知识回顾',
       'mod.knowledge.desc': '按岗位或技术栈回顾知识点，查漏补缺。',
+      'knowledge.back': '返回',
+      'knowledge.toc': '目录',
+      'knowledge.loading': '正在加载知识库…',
+      'knowledge.error': '知识库加载失败',
       'mod.mock.title': '模拟面试',
       'mod.mock.desc': 'AI 出题、追问，并对你的回答给出评估与建议。',
       'mod.apply.title': '简历投递',
@@ -183,6 +195,34 @@ window.__ModuleLoader__.load({
       'settings.saved': '已保存',
       'settings.error': '保存失败',
       'settings.hint': '例如：每天 9–18 点，每 30 分钟执行一次',
+      'mod.settings.title': '设置',
+      'settings.auto.label': '定时开启简历筛选：',
+      'settings.edit': '编辑',
+      'settings.auto.placeholder': '每天 9–18 点执行，半小时执行一次',
+      'settings.convert': '转换并保存',
+      'settings.parsing': '转换中…',
+      'settings.convert.done': '已转换并保存',
+      'settings.cron.hint': '已转换为 cron 表达式，定时筛选将按该表达式执行',
+      'settings.cos.title': '同步数据到腾讯 COS',
+      'settings.cos.region.label': 'Region（地域）',
+      'settings.cos.bucket.label': 'Bucket（存储桶）',
+      'settings.cos.secretId.label': 'SecretId',
+      'settings.cos.secretKey.label': 'SecretKey',
+      'settings.cos.region.placeholder': 'ap-guangzhou',
+      'settings.cos.bucket.placeholder': 'agent-cos-1308073715',
+      'settings.cos.secretId.placeholder': 'AKID…',
+      'settings.cos.secretKey.placeholder': 'SecretKey',
+      'settings.cos.sync': '同步到 COS',
+      'settings.cos.done': '已提交同步任务，Agent 将在对话中执行',
+      'settings.cos.test': '测试连接',
+      'settings.cos.test.ok': '配置完整',
+      'settings.cos.auto.enable': '定时同步数据',
+      'settings.cos.auto.placeholder': '每天 9 点同步一次',
+      'settings.auto.edit': '编辑时间描述',
+      'settings.auto.confirm': '确认并转换',
+      'settings.auto.empty': '请输入时间描述',
+      'settings.auto.cronEmpty': '待转换',
+      'settings.confirm': '确认',
     };
 
     const en = {
@@ -198,6 +238,10 @@ window.__ModuleLoader__.load({
       'mod.resume.desc': 'Upload your résumé, tailor it to the target role, and surface what matches.',
       'mod.knowledge.title': 'Knowledge',
       'mod.knowledge.desc': 'Review concepts by role or stack and close the gaps.',
+      'knowledge.back': 'Back',
+      'knowledge.toc': 'Contents',
+      'knowledge.loading': 'Loading knowledge…',
+      'knowledge.error': 'Failed to load knowledge',
       'mod.mock.title': 'Mock interview',
       'mod.mock.desc': 'AI asks, follows up, and scores your answers with feedback.',
       'mod.apply.title': 'Applications',
@@ -335,6 +379,34 @@ window.__ModuleLoader__.load({
       'settings.saved': 'Saved',
       'settings.error': 'Save failed',
       'settings.hint': 'e.g. every day 9–18, every 30 minutes',
+      'mod.settings.title': 'Settings',
+      'settings.auto.label': 'Auto screening:',
+      'settings.edit': 'Edit',
+      'settings.auto.placeholder': 'every day 9–18, every 30 minutes',
+      'settings.convert': 'Convert & save',
+      'settings.parsing': 'Converting…',
+      'settings.convert.done': 'Converted & saved',
+      'settings.cron.hint': 'Converted to a cron expression; screening runs on it',
+      'settings.cos.title': 'Sync to Tencent COS',
+      'settings.cos.region.label': 'Region',
+      'settings.cos.bucket.label': 'Bucket',
+      'settings.cos.secretId.label': 'SecretId',
+      'settings.cos.secretKey.label': 'SecretKey',
+      'settings.cos.region.placeholder': 'ap-guangzhou',
+      'settings.cos.bucket.placeholder': 'agent-cos-1308073715',
+      'settings.cos.secretId.placeholder': 'AKID…',
+      'settings.cos.secretKey.placeholder': 'SecretKey',
+      'settings.cos.sync': 'Sync to COS',
+      'settings.cos.done': 'Sync submitted — the Agent will run it in the conversation',
+      'settings.cos.test': 'Test connection',
+      'settings.cos.test.ok': 'Config complete',
+      'settings.cos.auto.enable': 'Scheduled sync',
+      'settings.cos.auto.placeholder': 'sync at 9 every day',
+      'settings.auto.edit': 'Edit time description',
+      'settings.auto.confirm': 'Confirm and convert',
+      'settings.auto.empty': 'Enter a time description',
+      'settings.auto.cronEmpty': 'Not converted',
+      'settings.confirm': 'Confirm',
     };
 
     /** App glyph: a briefcase, used by the tab chip, guide card, panel icon and empty state. */
@@ -441,6 +513,112 @@ window.__ModuleLoader__.load({
         'svg',
         { width: size, height: size, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true', className },
         h('path', { d: 'M8 3v10M3 8h10', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round' }),
+      );
+    }
+
+    /** Pencil glyph: enter the natural-language schedule editor. */
+    function PencilGlyph({ size = 14, className }) {
+      return h(
+        'svg',
+        { width: size, height: size, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true', className },
+        h('path', {
+          d: 'M2.6 13.4l.8-2.9 7.1-7.1a1.5 1.5 0 0 1 2.1 2.1l-7.1 7.1-2.9.8z',
+          stroke: 'currentColor',
+          strokeWidth: 1.2,
+          strokeLinejoin: 'round',
+        }),
+        h('path', { d: 'M9.5 4.7l1.8 1.8', stroke: 'currentColor', strokeWidth: 1.2, strokeLinecap: 'round' }),
+      );
+    }
+
+    /** Check glyph: confirm the natural-language input and convert it. */
+    function CheckGlyph({ size = 14, className }) {
+      return h(
+        'svg',
+        { width: size, height: size, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true', className },
+        h('path', {
+          d: 'M3 8.4l3.2 3.2L13 5.2',
+          stroke: 'currentColor',
+          strokeWidth: 1.4,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+        }),
+      );
+    }
+
+    /** Mask a secret showing its first and last few characters. */
+    function maskSecret(value) {
+      if (typeof value !== 'string' || value === '') return value;
+      if (value.length <= 8) return '••••••';
+      return `${value.slice(0, 4)}••••${value.slice(-4)}`;
+    }
+
+    /** One bordered input that stays read-only until its pencil icon is clicked; the check icon confirms. */
+    function IconInput({ t, label, type, value, placeholder, onChange, onConfirm, busy, mask }) {
+      const [editing, setEditing] = React.useState(false);
+      const ref = React.useRef(null);
+
+      React.useEffect(() => {
+        if (editing && ref.current) ref.current.focus();
+      }, [editing]);
+
+      const startEditing = () => {
+        if (busy) return;
+        if (value === '' && placeholder) onChange(placeholder);
+        setEditing(true);
+      };
+
+      const confirm = async () => {
+        if (busy) return;
+        const ok = typeof onConfirm === 'function' ? await onConfirm() : true;
+        if (ok !== false) setEditing(false);
+      };
+
+      return h(
+        'div',
+        { className: `ia-icon-input${editing ? ' is-editing' : ''}` },
+        label ? h('span', { className: 'ia-icon-input-label' }, label) : null,
+        h('input', {
+          ref,
+          className: 'ia-input ia-icon-input-control',
+          type: mask ? 'text' : type || 'text',
+          value: mask && !editing ? maskSecret(value) : value,
+          placeholder,
+          readOnly: !editing,
+          onChange: (e) => onChange(e.target.value),
+          onKeyDown: (e) => {
+            if (editing && e.key === 'Enter') {
+              e.preventDefault();
+              void confirm();
+            }
+          },
+        }),
+        h(
+          'button',
+          {
+            type: 'button',
+            className: `ia-icon-button${editing ? ' is-active' : ''}`,
+            title: t('settings.edit'),
+            'aria-label': t('settings.edit'),
+            disabled: busy,
+            onClick: startEditing,
+          },
+          h(PencilGlyph, { size: 14 }),
+        ),
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'ia-icon-button',
+            title: t('settings.confirm'),
+            'aria-label': t('settings.confirm'),
+            disabled: busy || !editing,
+            onClick: () => {
+              void confirm();
+            },
+          },
+          h(CheckGlyph, { size: 14 }),
+        ),
       );
     }
 
@@ -1333,12 +1511,21 @@ window.__ModuleLoader__.load({
     }
 
     /** 设置 module: scheduled résumé screening config. */
-    function SettingsView({ t }) {
+    function SettingsView({ t, sessionId }) {
       const [form, setForm] = React.useState(null);
       const [loading, setLoading] = React.useState(true);
       const [notice, setNotice] = React.useState('');
       const [error, setError] = React.useState('');
-      const [saving, setSaving] = React.useState(false);
+      const [busy, setBusy] = React.useState(false);
+      const [editing, setEditing] = React.useState(false);
+      const inputRef = React.useRef(null);
+      const [cosRegion, setCosRegion] = React.useState('');
+      const [cosBucket, setCosBucket] = React.useState('');
+      const [cosSecretId, setCosSecretId] = React.useState('');
+      const [cosSecretKey, setCosSecretKey] = React.useState('');
+      const [cosAuto, setCosAuto] = React.useState({ enabled: false, naturalLanguage: '', cron: '' });
+      const [cosEditing, setCosEditing] = React.useState(false);
+      const cosInputRef = React.useRef(null);
 
       React.useEffect(() => {
         const controller = new AbortController();
@@ -1346,8 +1533,22 @@ window.__ModuleLoader__.load({
           .then((r) => r.json().then((b) => ({ r, b })))
           .then(({ r, b }) => {
             if (!r.ok || b === null || b.ok !== true) throw new Error(b !== null && typeof b.error === 'string' ? b.error : `HTTP ${r.status}`);
-            const s = b.settings && b.settings.autoScreen ? b.settings.autoScreen : { enabled: false, startHour: 9, endHour: 18, intervalMinutes: 30 };
+            const s = b.settings && b.settings.autoScreen ? b.settings.autoScreen : { enabled: false, naturalLanguage: '', cron: '' };
             setForm({ ...s });
+            if (b.settings && b.settings.cosSync) {
+              const cs = b.settings.cosSync;
+              if (typeof cs.region === 'string') setCosRegion(cs.region);
+              if (typeof cs.bucket === 'string') setCosBucket(cs.bucket);
+              if (typeof cs.secretId === 'string') setCosSecretId(cs.secretId);
+              if (typeof cs.secretKey === 'string') setCosSecretKey(cs.secretKey);
+              if (cs.autoSync) {
+                setCosAuto({
+                  enabled: cs.autoSync.enabled === true,
+                  naturalLanguage: typeof cs.autoSync.naturalLanguage === 'string' ? cs.autoSync.naturalLanguage : '',
+                  cron: typeof cs.autoSync.cron === 'string' ? cs.autoSync.cron : '',
+                });
+              }
+            }
             setLoading(false);
           })
           .catch((err) => {
@@ -1358,30 +1559,221 @@ window.__ModuleLoader__.load({
         return () => controller.abort();
       }, []);
 
-      const save = async () => {
-        if (form === null) return;
-        setSaving(true);
+      React.useEffect(() => {
+        if (editing && inputRef.current) inputRef.current.focus();
+      }, [editing]);
+
+      React.useEffect(() => {
+        if (cosEditing && cosInputRef.current) cosInputRef.current.focus();
+      }, [cosEditing]);
+
+      const persist = async (next) => {
         setError('');
         try {
           const response = await fetch(SETTINGS_SAVE_ROUTE, {
             method: 'POST',
             headers: { accept: 'application/json', 'content-type': 'application/json' },
             cache: 'no-store',
-            body: JSON.stringify({ autoScreen: form }),
+            body: JSON.stringify({ autoScreen: next }),
           });
           const body = await response.json().catch(() => null);
           if (!response.ok || body === null || body.ok !== true) throw new Error(body !== null && typeof body.error === 'string' ? body.error : `HTTP ${response.status}`);
-          const s = body.settings && body.settings.autoScreen ? body.settings.autoScreen : form;
+          const s = body.settings && body.settings.autoScreen ? body.settings.autoScreen : next;
           setForm({ ...s });
-          setNotice(t('settings.saved'));
         } catch (err) {
           setError(err instanceof Error ? err.message : String(err));
-        } finally {
-          setSaving(false);
         }
       };
 
-      const set = (key, value) => setForm((prev) => (prev === null ? prev : { ...prev, [key]: value }));
+      const parseCron = async (naturalLanguage) => {
+        const response = await fetch(SETTINGS_PARSE_ROUTE, {
+          method: 'POST',
+          headers: { accept: 'application/json', 'content-type': 'application/json' },
+          cache: 'no-store',
+          body: JSON.stringify({ naturalLanguage }),
+        });
+        const body = await response.json().catch(() => null);
+        if (!response.ok || body === null || body.ok !== true) throw new Error(body !== null && typeof body.error === 'string' ? body.error : `HTTP ${response.status}`);
+        return typeof body.cron === 'string' ? body.cron : '';
+      };
+
+      const toggle = async (enabled) => {
+        if (form === null) return;
+        setError('');
+        const next = { ...form, enabled };
+        setForm(next);
+        await persist(next);
+      };
+
+      /** Enter edit mode and focus the natural-language input. */
+      const startEditing = () => {
+        if (busy) return;
+        setNotice('');
+        if (form !== null && form.naturalLanguage.trim() === '') {
+          setForm((prev) => (prev === null ? prev : { ...prev, naturalLanguage: t('settings.auto.placeholder') }));
+        }
+        setEditing(true);
+        requestAnimationFrame(() => inputRef.current?.focus());
+      };
+
+      /** Convert the natural-language text and show the cron expression beside it. */
+      const confirmNaturalLanguage = async () => {
+        if (form === null || busy) return;
+        const naturalLanguage = form.naturalLanguage.trim();
+        if (naturalLanguage === '') {
+          setError(t('settings.auto.empty'));
+          return;
+        }
+        setError('');
+        setNotice('');
+        setBusy(true);
+        try {
+          const cron = await parseCron(naturalLanguage);
+          const withCron = { ...form, naturalLanguage, cron };
+          setForm(withCron);
+          setEditing(false);
+          setNotice(t('settings.convert.done'));
+          await persist(withCron);
+        } catch (err) {
+          setError(err instanceof Error ? err.message : String(err));
+        } finally {
+          setBusy(false);
+        }
+      };
+
+      const syncCos = async () => {
+        setError('');
+        setNotice('');
+        try {
+          const response = await fetch(COS_SYNC_ROUTE, {
+            method: 'POST',
+            headers: { accept: 'application/json', 'content-type': 'application/json' },
+            cache: 'no-store',
+            body: JSON.stringify({ region: cosRegion, bucket: cosBucket, secretId: cosSecretId, secretKey: cosSecretKey, ...(sessionId ? { sessionId } : {}) }),
+          });
+          const resBody = await response.json().catch(() => null);
+          if (!response.ok || resBody === null || resBody.ok !== true) {
+            throw new Error(resBody !== null && typeof resBody.error === 'string' ? resBody.error : `HTTP ${response.status}`);
+          }
+          setNotice(t('settings.cos.done'));
+        } catch (err) {
+          setError(err instanceof Error ? err.message : String(err));
+        }
+      };
+
+      /** Save the COS address/key through the settings route; returns false when it failed. */
+      const persistCos = async () => {
+        setError('');
+        setNotice('');
+        setBusy(true);
+        try {
+          const response = await fetch(SETTINGS_SAVE_ROUTE, {
+            method: 'POST',
+            headers: { accept: 'application/json', 'content-type': 'application/json' },
+            cache: 'no-store',
+            body: JSON.stringify({ cosSync: { region: cosRegion, bucket: cosBucket, secretId: cosSecretId, secretKey: cosSecretKey } }),
+          });
+          const body = await response.json().catch(() => null);
+          if (!response.ok || body === null || body.ok !== true) {
+            throw new Error(body !== null && typeof body.error === 'string' ? body.error : `HTTP ${response.status}`);
+          }
+          if (body.settings && body.settings.cosSync) {
+            const s = body.settings.cosSync;
+            if (typeof s.region === 'string') setCosRegion(s.region);
+            if (typeof s.bucket === 'string') setCosBucket(s.bucket);
+            if (typeof s.secretId === 'string') setCosSecretId(s.secretId);
+            if (typeof s.secretKey === 'string') setCosSecretKey(s.secretKey);
+          }
+          setNotice(t('settings.saved'));
+          return true;
+        } catch (err) {
+          setError(err instanceof Error ? err.message : String(err));
+          return false;
+        } finally {
+          setBusy(false);
+        }
+      };
+
+      const testConnection = async () => {
+        setError('');
+        setNotice('');
+        try {
+          const response = await fetch(COS_TEST_ROUTE, {
+            method: 'POST',
+            headers: { accept: 'application/json', 'content-type': 'application/json' },
+            cache: 'no-store',
+            body: JSON.stringify({ region: cosRegion, bucket: cosBucket, secretId: cosSecretId, secretKey: cosSecretKey }),
+          });
+          const resBody = await response.json().catch(() => null);
+          if (response.ok && resBody !== null && resBody.ok === true) {
+            setNotice(t('settings.cos.test.ok'));
+          } else {
+            setError(resBody !== null && typeof resBody.error === 'string' ? resBody.error : `HTTP ${response.status}`);
+          }
+        } catch (err) {
+          setError(err instanceof Error ? err.message : String(err));
+        }
+      };
+
+      const persistCosAuto = async (next) => {
+        setError('');
+        try {
+          const response = await fetch(SETTINGS_SAVE_ROUTE, {
+            method: 'POST',
+            headers: { accept: 'application/json', 'content-type': 'application/json' },
+            cache: 'no-store',
+            body: JSON.stringify({ cosSync: { autoSync: next } }),
+          });
+          const body = await response.json().catch(() => null);
+          if (!response.ok || body === null || body.ok !== true) throw new Error(body !== null && typeof body.error === 'string' ? body.error : `HTTP ${response.status}`);
+          if (body.settings && body.settings.cosSync && body.settings.cosSync.autoSync) {
+            const s = body.settings.cosSync.autoSync;
+            setCosAuto({ enabled: s.enabled === true, naturalLanguage: s.naturalLanguage || '', cron: s.cron || '' });
+          }
+        } catch (err) {
+          setError(err instanceof Error ? err.message : String(err));
+        }
+      };
+
+      const cosToggle = (enabled) => {
+        const next = { ...cosAuto, enabled };
+        setCosAuto(next);
+        void persistCosAuto(next);
+      };
+
+      const cosStartEditing = () => {
+        if (busy) return;
+        setNotice('');
+        if (cosAuto.naturalLanguage.trim() === '') {
+          setCosAuto((prev) => ({ ...prev, naturalLanguage: t('settings.cos.auto.placeholder') }));
+        }
+        setCosEditing(true);
+        requestAnimationFrame(() => cosInputRef.current?.focus());
+      };
+
+      const cosConfirmLanguage = async () => {
+        if (busy) return;
+        const naturalLanguage = cosAuto.naturalLanguage.trim();
+        if (naturalLanguage === '') {
+          setError(t('settings.auto.empty'));
+          return;
+        }
+        setError('');
+        setNotice('');
+        setBusy(true);
+        try {
+          const cron = await parseCron(naturalLanguage);
+          const next = { ...cosAuto, naturalLanguage, cron };
+          setCosAuto(next);
+          setCosEditing(false);
+          setNotice(t('settings.convert.done'));
+          await persistCosAuto(next);
+        } catch (err) {
+          setError(err instanceof Error ? err.message : String(err));
+        } finally {
+          setBusy(false);
+        }
+      };
 
       const body = loading
         ? h('div', { className: 'ia-resume-empty' }, t('settings.saving'))
@@ -1389,57 +1781,393 @@ window.__ModuleLoader__.load({
           ? h('div', { className: 'ia-resume-empty' }, error || t('settings.error'))
           : h(
               'div',
-              { className: 'ia-form' },
-              h(
-                'label',
-                { className: 'ia-radio' },
-                h('input', { type: 'checkbox', checked: form.enabled === true, onChange: (e) => set('enabled', e.target.checked) }),
-                h('span', null, t('settings.auto.enable')),
-              ),
-              h(
-                'label',
-                { className: 'ia-field' },
-                h('span', { className: 'ia-field-label' }, t('settings.auto.start')),
-                h('input', { className: 'ia-input', type: 'number', min: 0, max: 23, value: form.startHour, onChange: (e) => set('startHour', Number(e.target.value)) }),
-              ),
-              h(
-                'label',
-                { className: 'ia-field' },
-                h('span', { className: 'ia-field-label' }, t('settings.auto.end')),
-                h('input', { className: 'ia-input', type: 'number', min: 0, max: 24, value: form.endHour, onChange: (e) => set('endHour', Number(e.target.value)) }),
-              ),
-              h(
-                'label',
-                { className: 'ia-field' },
-                h('span', { className: 'ia-field-label' }, t('settings.auto.interval')),
-                h('input', { className: 'ia-input', type: 'number', min: 1, value: form.intervalMinutes, onChange: (e) => set('intervalMinutes', Number(e.target.value)) }),
-              ),
-              h('span', { className: 'ia-field-hint' }, t('settings.hint')),
+              { className: 'ia-settings' },
               h(
                 'div',
-                { className: 'ia-form-actions' },
-                h('button', { type: 'button', className: 'ia-button', onClick: save, disabled: saving }, saving ? t('settings.saving') : t('settings.save')),
+                { className: 'ia-config-card' },
+                h(
+                  'div',
+                  { className: 'ia-config-row' },
+                  h('span', { className: 'ia-config-title' }, t('settings.auto.label')),
+                  h(
+                    'div',
+                    { className: `ia-schedule${editing ? ' is-editing' : ''}` },
+                    h(
+                      'div',
+                      { className: 'ia-schedule-half ia-schedule-input-half' },
+                      h('input', {
+                        ref: inputRef,
+                        className: 'ia-input ia-schedule-input',
+                        value: form.naturalLanguage,
+                        placeholder: t('settings.auto.placeholder'),
+                        readOnly: !editing,
+                        onChange: (e) => setForm((prev) => (prev === null ? prev : { ...prev, naturalLanguage: e.target.value })),
+                        onKeyDown: (e) => {
+                          if (editing && e.key === 'Enter') {
+                            e.preventDefault();
+                            void confirmNaturalLanguage();
+                          }
+                        },
+                      }),
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: `ia-icon-button${editing ? ' is-active' : ''}`,
+                          title: t('settings.auto.edit'),
+                          'aria-label': t('settings.auto.edit'),
+                          disabled: busy,
+                          onClick: startEditing,
+                        },
+                        h(PencilGlyph, { size: 14 }),
+                      ),
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: 'ia-icon-button',
+                          title: t('settings.auto.confirm'),
+                          'aria-label': t('settings.auto.confirm'),
+                          disabled: busy || !editing,
+                          onClick: () => {
+                            void confirmNaturalLanguage();
+                          },
+                        },
+                        h(CheckGlyph, { size: 14 }),
+                      ),
+                    ),
+                    h(
+                      'div',
+                      { className: 'ia-schedule-half ia-schedule-cron-half', title: t('settings.cron.hint') },
+                      busy ? t('settings.parsing') : form.cron !== '' ? h('code', { className: 'ia-cron' }, form.cron) : t('settings.auto.cronEmpty'),
+                    ),
+                  ),
+                  h(
+                    'label',
+                    { className: 'ia-switch', title: t('settings.auto.enable') },
+                    h('input', { type: 'checkbox', checked: form.enabled === true, onChange: (e) => toggle(e.target.checked) }),
+                    h('span', { className: 'ia-switch-track' }),
+                    h('span', { className: 'ia-switch-knob' }),
+                  ),
+                ),
+              ),
+              h(
+                'div',
+                { className: 'ia-config-card ia-cos-card' },
+                h('span', { className: 'ia-config-title' }, t('settings.cos.title')),
+                h(
+                  'div',
+                  { className: 'ia-cos-row' },
+                  h(IconInput, {
+                    t,
+                    label: t('settings.cos.region.label'),
+                    value: cosRegion,
+                    placeholder: t('settings.cos.region.placeholder'),
+                    onChange: setCosRegion,
+                    onConfirm: persistCos,
+                    busy,
+                  }),
+                  h(IconInput, {
+                    t,
+                    label: t('settings.cos.bucket.label'),
+                    value: cosBucket,
+                    placeholder: t('settings.cos.bucket.placeholder'),
+                    onChange: setCosBucket,
+                    onConfirm: persistCos,
+                    busy,
+                  }),
+                ),
+                h(
+                  'div',
+                  { className: 'ia-cos-row' },
+                  h(IconInput, {
+                    t,
+                    label: t('settings.cos.secretId.label'),
+                    value: cosSecretId,
+                    placeholder: t('settings.cos.secretId.placeholder'),
+                    onChange: setCosSecretId,
+                    onConfirm: persistCos,
+                    busy,
+                  }),
+                  h(IconInput, {
+                    t,
+                    label: t('settings.cos.secretKey.label'),
+                    value: cosSecretKey,
+                    mask: true,
+                    placeholder: t('settings.cos.secretKey.placeholder'),
+                    onChange: setCosSecretKey,
+                    onConfirm: persistCos,
+                    busy,
+                  }),
+                ),
+                h(
+                  'div',
+                  { className: 'ia-cos-row' },
+                  h(
+                    'div',
+                    { className: `ia-schedule${cosEditing ? ' is-editing' : ''}` },
+                    h(
+                      'div',
+                      { className: 'ia-schedule-half ia-schedule-input-half' },
+                      h('input', {
+                        ref: cosInputRef,
+                        className: 'ia-input ia-schedule-input',
+                        value: cosAuto.naturalLanguage,
+                        placeholder: t('settings.cos.auto.placeholder'),
+                        readOnly: !cosEditing,
+                        onChange: (e) => setCosAuto((prev) => ({ ...prev, naturalLanguage: e.target.value })),
+                        onKeyDown: (e) => {
+                          if (cosEditing && e.key === 'Enter') {
+                            e.preventDefault();
+                            void cosConfirmLanguage();
+                          }
+                        },
+                      }),
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: `ia-icon-button${cosEditing ? ' is-active' : ''}`,
+                          title: t('settings.auto.edit'),
+                          'aria-label': t('settings.auto.edit'),
+                          disabled: busy,
+                          onClick: cosStartEditing,
+                        },
+                        h(PencilGlyph, { size: 14 }),
+                      ),
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: 'ia-icon-button',
+                          title: t('settings.auto.confirm'),
+                          'aria-label': t('settings.auto.confirm'),
+                          disabled: busy || !cosEditing,
+                          onClick: () => {
+                            void cosConfirmLanguage();
+                          },
+                        },
+                        h(CheckGlyph, { size: 14 }),
+                      ),
+                    ),
+                    h(
+                      'div',
+                      { className: 'ia-schedule-half ia-schedule-cron-half', title: t('settings.cron.hint') },
+                      busy ? t('settings.parsing') : cosAuto.cron !== '' ? h('code', { className: 'ia-cron' }, cosAuto.cron) : t('settings.auto.cronEmpty'),
+                    ),
+                  ),
+                  h(
+                    'label',
+                    { className: 'ia-switch', title: t('settings.cos.auto.enable') },
+                    h('input', { type: 'checkbox', checked: cosAuto.enabled === true, onChange: (e) => cosToggle(e.target.checked) }),
+                    h('span', { className: 'ia-switch-track' }),
+                    h('span', { className: 'ia-switch-knob' }),
+                  ),
+                  h('button', { type: 'button', className: 'ia-button is-ghost', onClick: testConnection }, t('settings.cos.test')),
+                  h('button', { type: 'button', className: 'ia-button', onClick: syncCos }, t('settings.cos.sync')),
+                ),
               ),
             );
 
       return h(
         'div',
         { className: 'ia-module' },
-        h(
-          'header',
-          { className: 'ia-module-head' },
-          h('span', { className: 'ia-module-icon', 'aria-hidden': 'true' }, h(SettingsGlyph, { size: 20 })),
-          h(
-            'div',
-            { className: 'ia-module-titlewrap' },
-            h('h2', { className: 'ia-module-title' }, t('settings.title')),
-            h('p', { className: 'ia-module-desc' }, t('settings.subtitle')),
-          ),
-        ),
         body,
         error !== '' ? h('div', { className: 'ia-form-status is-error' }, `${t('settings.error')}：${error}`) : null,
         notice !== '' ? h('div', { className: 'ia-form-status is-done' }, notice) : null,
       );
+    }
+
+    /** Detect a line that starts a new Markdown block (not part of a paragraph). */
+    function isMdBlockStart(line) {
+      return (
+        /^\s*```/.test(line) ||
+        /^\s*#{1,6}\s/.test(line) ||
+        /^\s*[-*+]\s+/.test(line) ||
+        /^\s*\d+\.\s+/.test(line) ||
+        /^\s*>\s?/.test(line) ||
+        /^\s*([-*_])\s*\1\s*\1\s*$/.test(line)
+      );
+    }
+
+    /** Render inline Markdown: `code`, **bold**, *italic* and plain text. */
+    function renderMdInline(text) {
+      const nodes = [];
+      const re = /(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*)/g;
+      let last = 0;
+      let m;
+      while ((m = re.exec(text)) !== null) {
+        if (m.index > last) nodes.push(text.slice(last, m.index));
+        const token = m[0];
+        if (token.startsWith('`')) nodes.push(h('code', { className: 'ia-md-code-inline' }, token.slice(1, -1)));
+        else if (token.startsWith('**')) nodes.push(h('strong', null, token.slice(2, -2)));
+        else nodes.push(h('em', null, token.slice(1, -1)));
+        last = m.index + token.length;
+      }
+      if (last < text.length) nodes.push(text.slice(last));
+      return nodes;
+    }
+
+    /** Minimal Markdown renderer: headings, lists, code fences, quotes, paragraphs. */
+    function renderMarkdown(md) {
+      const lines = String(md ?? '').split(/\r?\n/);
+      const blocks = [];
+      let i = 0;
+      while (i < lines.length) {
+        const line = lines[i];
+        if (/^\s*```/.test(line)) {
+          const code = [];
+          i += 1;
+          while (i < lines.length && !/^\s*```/.test(lines[i])) {
+            code.push(lines[i]);
+            i += 1;
+          }
+          i += 1;
+          blocks.push(h('pre', { className: 'ia-md-code' }, h('code', null, code.join('\n'))));
+          continue;
+        }
+        const heading = line.match(/^\s*(#{1,6})\s+(.*)$/);
+        if (heading) {
+          const level = Math.min(heading[1].length + 1, 6);
+          blocks.push(h(`h${level}`, { className: 'ia-md-heading' }, renderMdInline(heading[2])));
+          i += 1;
+          continue;
+        }
+        if (line.trim() === '') {
+          i += 1;
+          continue;
+        }
+        if (/^\s*([-*_])\s*\1\s*\1\s*$/.test(line)) {
+          blocks.push(h('hr', { className: 'ia-md-hr' }));
+          i += 1;
+          continue;
+        }
+        if (/^\s*[-*+]\s+/.test(line)) {
+          const items = [];
+          while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
+            items.push(h('li', null, renderMdInline(lines[i].replace(/^\s*[-*+]\s+/, ''))));
+            i += 1;
+          }
+          blocks.push(h('ul', { className: 'ia-md-list' }, items));
+          continue;
+        }
+        if (/^\s*\d+\.\s+/.test(line)) {
+          const items = [];
+          while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
+            items.push(h('li', null, renderMdInline(lines[i].replace(/^\s*\d+\.\s+/, ''))));
+            i += 1;
+          }
+          blocks.push(h('ol', { className: 'ia-md-list' }, items));
+          continue;
+        }
+        if (/^\s*>\s?/.test(line)) {
+          const quote = [];
+          while (i < lines.length && /^\s*>\s?/.test(lines[i])) {
+            quote.push(lines[i].replace(/^\s*>\s?/, ''));
+            i += 1;
+          }
+          blocks.push(h('blockquote', { className: 'ia-md-quote' }, renderMdInline(quote.join(' '))));
+          continue;
+        }
+        const para = [];
+        while (i < lines.length && lines[i].trim() !== '' && !isMdBlockStart(lines[i])) {
+          para.push(lines[i].trim());
+          i += 1;
+        }
+        if (para.length > 0) blocks.push(h('p', { className: 'ia-md-p' }, renderMdInline(para.join(' '))));
+      }
+      return h('div', { className: 'ia-md' }, blocks);
+    }
+
+    /** E-book reader: TOC on the right, Markdown content on the left. */
+    function KnowledgeReader({ topic, t, onBack }) {
+      const [active, setActive] = React.useState(topic.sections[0]?.id ?? null);
+      const section = topic.sections.find((s) => s.id === active) ?? topic.sections[0];
+      return h(
+        'div',
+        { className: 'ia-module' },
+        h(
+          'div',
+          { className: 'ia-book-head' },
+          h(
+            'button',
+            { type: 'button', className: 'ia-back', onClick: onBack },
+            h(BackGlyph, { size: 12 }),
+            h('span', null, t('knowledge.back')),
+          ),
+          h('span', { className: 'ia-book-title' }, topic.title),
+        ),
+        h(
+          'div',
+          { className: 'ia-book-body' },
+          h(
+            'nav',
+            { className: 'ia-book-toc', 'aria-label': t('knowledge.toc') },
+            h('span', { className: 'ia-book-toc-title' }, t('knowledge.toc')),
+            topic.sections.map((s) =>
+              h('button', { type: 'button', key: s.id, className: `ia-toc-item${s.id === active ? ' is-active' : ''}`, onClick: () => setActive(s.id) }, s.title),
+            ),
+          ),
+          h('div', { className: 'ia-book-content' }, section !== undefined ? renderMarkdown(section.content) : null),
+        ),
+      );
+    }
+
+    /** 知识回顾 module: three topic cards, each opening an e-book reader. */
+    function KnowledgeModule({ t }) {
+      const [topics, setTopics] = React.useState(null);
+      const [loading, setLoading] = React.useState(true);
+      const [error, setError] = React.useState('');
+      const [open, setOpen] = React.useState(null);
+
+      React.useEffect(() => {
+        const controller = new AbortController();
+        fetch(KNOWLEDGE_ROUTE, { signal: controller.signal, headers: { accept: 'application/json' }, cache: 'no-store' })
+          .then((r) => r.json().then((b) => ({ r, b })))
+          .then(({ r, b }) => {
+            if (!r.ok || b === null || b.ok !== true) throw new Error(b !== null && typeof b.error === 'string' ? b.error : `HTTP ${r.status}`);
+            setTopics(Array.isArray(b.knowledge) ? b.knowledge : []);
+            setLoading(false);
+          })
+          .catch((err) => {
+            if (err.name === 'AbortError') return;
+            setError(err instanceof Error ? err.message : String(err));
+            setLoading(false);
+          });
+        return () => controller.abort();
+      }, []);
+
+      if (open !== null && topics !== null) {
+        const topic = topics.find((tp) => tp.id === open);
+        if (topic !== undefined) return h(KnowledgeReader, { topic, t, onBack: () => setOpen(null) });
+      }
+
+      const body = loading
+        ? h('div', { className: 'ia-resume-empty' }, t('knowledge.loading'))
+        : error !== ''
+          ? h('div', { className: 'ia-resume-empty' }, `${t('knowledge.error')}：${error}`)
+          : topics === null || topics.length === 0
+            ? h('div', { className: 'ia-resume-empty' }, t('knowledge.error'))
+            : h(
+                'div',
+                { className: 'ia-cards' },
+                topics.map((tp) =>
+                  h(
+                    'button',
+                    { type: 'button', className: 'ia-card', key: tp.id, onClick: () => setOpen(tp.id) },
+                    h('span', { className: 'ia-card-icon', 'aria-hidden': 'true' }, h(BookGlyph, { size: 20 })),
+                    h(
+                      'span',
+                      { className: 'ia-card-text' },
+                      h('span', { className: 'ia-card-title' }, tp.title),
+                      h('span', { className: 'ia-card-desc' }, tp.description),
+                    ),
+                    h('span', { className: 'ia-card-arrow', 'aria-hidden': 'true' }, h(ChevronGlyph, { size: 14 })),
+                  ),
+                ),
+              );
+
+      return h('div', { className: 'ia-module' }, body);
     }
 
     /** The shared view behind the right-sidebar tab and the left-sidebar panel. */
@@ -1477,12 +2205,14 @@ window.__ModuleLoader__.load({
           }),
           activeModule.id === 'resume'
             ? h(ResumeModule, { sessionId, t })
-            : activeModule.id === 'mock'
-              ? h(InterviewList, { t })
+            : activeModule.id === 'knowledge'
+              ? h(KnowledgeModule, { t })
+              : activeModule.id === 'mock'
+                ? h(InterviewList, { t })
               : activeModule.id === 'apply'
                 ? h(JobList, { t })
                 : activeModule.id === 'settings'
-                  ? h(SettingsView, { t })
+                  ? h(SettingsView, { t, sessionId })
                   : h(ModulePlaceholder, { module: activeModule, index: activeIndex, t }),
         ),
       );
@@ -1672,6 +2402,60 @@ window.__ModuleLoader__.load({
 .ia-detail-row { display: flex; gap: 8px; font-size: 12px; line-height: 1.5; }
 .ia-detail-row .k { width: 72px; flex: none; color: var(--dsw-alias-label-secondary); }
 .ia-detail-row .v { flex: 1; color: var(--dsw-alias-label-primary); }
+.ia-settings { display: flex; flex-direction: column; gap: 10px; }
+.ia-config-card { display: flex; padding: 10px 12px; border: 1px solid var(--dsw-alias-border-l2, var(--dsw-alias-border-l1)); border-radius: 12px; background: var(--dsw-alias-bg-layer-1); overflow-x: auto; }
+.ia-config-row { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+.ia-config-title { flex: none; font-size: 12px; font-weight: 600; color: var(--dsw-alias-label-primary); white-space: nowrap; }
+.ia-config-row > .ia-schedule { flex: 1 1 0; }
+.ia-schedule { flex: 1; min-width: 0; display: flex; align-items: stretch; border: 0.5px solid var(--dsw-alias-border-l1); border-radius: 8px; background: transparent; overflow: hidden; }
+.ia-schedule.is-editing { border-color: var(--dsw-alias-brand-primary); }
+.ia-schedule-half { display: flex; align-items: center; min-width: 0; }
+.ia-schedule-input-half { flex: 1 1 50%; padding: 2px 2px 2px 0; }
+.ia-schedule-input { flex: 1 1 auto; width: auto; min-width: 0; padding: 6px 9px; border: 0; border-radius: 0; background: transparent; }
+.ia-schedule-input:focus { border: 0; }
+.ia-schedule:not(.is-editing) .ia-schedule-input { cursor: pointer; }
+.ia-schedule-cron-half { flex: 1 1 50%; padding: 0 9px; border-left: 0.5px solid var(--dsw-alias-border-l1); font-size: 12px; line-height: 1.5; color: var(--dsw-alias-label-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ia-schedule.is-editing .ia-schedule-cron-half { color: var(--dsw-alias-label-tertiary); }
+.ia-icon-button { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; margin-right: 2px; border: 0; border-radius: 6px; background: transparent; color: var(--dsw-alias-label-secondary); cursor: pointer; }
+.ia-icon-button:hover { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); }
+.ia-icon-button.is-active { color: var(--dsw-alias-brand-primary); }
+.ia-icon-button:disabled { opacity: .4; background: transparent; cursor: default; }
+.ia-switch { position: relative; display: inline-flex; width: 40px; height: 22px; flex: none; cursor: pointer; }
+.ia-switch > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.ia-switch-track { position: absolute; inset: 0; border-radius: 999px; background: var(--dsw-alias-label-tertiary); background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 50%, transparent); border: 0.5px solid transparent; transition: background .15s, border-color .15s; }
+.ia-switch-knob { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .2); transition: transform .15s; }
+.ia-switch > input:checked ~ .ia-switch-track { background: var(--dsw-alias-brand-primary); border-color: var(--dsw-alias-brand-primary); }
+.ia-switch > input:checked ~ .ia-switch-knob { transform: translateX(18px); }
+.ia-cron { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: var(--dsw-alias-brand-primary); }
+.ia-config-row > .ia-icon-input { flex: 1 1 0; }
+.ia-icon-input { display: flex; align-items: center; min-width: 0; padding: 2px 2px 2px 0; border: 0.5px solid var(--dsw-alias-border-l1); border-radius: 8px; background: transparent; }
+.ia-icon-input.is-editing { border-color: var(--dsw-alias-brand-primary); }
+.ia-icon-input-label { flex: none; padding: 0 2px 0 9px; font-size: 12px; color: var(--dsw-alias-label-secondary); white-space: nowrap; }
+.ia-icon-input-control { flex: 1 1 auto; width: auto; min-width: 0; padding: 6px 4px 6px 6px; border: 0; border-radius: 0; background: transparent; }
+.ia-icon-input-control:focus { border: 0; }
+.ia-icon-input:not(.is-editing) .ia-icon-input-control { cursor: pointer; }
+.ia-cos-card { flex-direction: column; align-items: stretch; gap: 10px; }
+.ia-cos-row { display: flex; align-items: center; gap: 10px; }
+.ia-cos-row .ia-icon-input { flex: 1 1 0; min-width: 0; }
+.ia-cos-row > .ia-schedule { flex: 1 1 0; min-width: 0; }
+.ia-cos-actions { display: flex; align-items: center; gap: 8px; }
+.ia-book-head { display: flex; align-items: center; gap: 10px; }
+.ia-book-title { font-size: 14px; font-weight: 600; color: var(--dsw-alias-label-primary); }
+.ia-book-body { display: flex; gap: 16px; align-items: flex-start; }
+.ia-book-content { flex: 1; min-width: 0; padding: 16px; border: 0.5px solid var(--dsw-alias-border-l1); border-radius: 12px; background: var(--dsw-alias-bg-layer-1); }
+.ia-book-toc { width: 200px; flex: none; display: flex; flex-direction: column; gap: 2px; padding: 12px; border: 0.5px solid var(--dsw-alias-border-l1); border-radius: 12px; background: var(--dsw-alias-bg-layer-1); position: sticky; top: 0; max-height: 70vh; overflow: auto; }
+.ia-book-toc-title { font-size: 12px; font-weight: 600; color: var(--dsw-alias-label-secondary); margin-bottom: 4px; }
+.ia-toc-item { display: block; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.ia-toc-item:hover { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); }
+.ia-toc-item.is-active { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-brand-primary); }
+.ia-md { display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.7; color: var(--dsw-alias-label-primary); }
+.ia-md-heading { margin: 4px 0 2px; font-weight: 600; line-height: 1.4; }
+.ia-md-p { margin: 0; }
+.ia-md-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.ia-md-code { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--dsw-alias-bg-layer-2); overflow-x: auto; font-size: 12px; line-height: 1.5; }
+.ia-md-code-inline { padding: 1px 5px; border-radius: 5px; background: var(--dsw-alias-bg-layer-2); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+.ia-md-quote { margin: 0; padding: 6px 10px; border-left: 3px solid var(--dsw-alias-border-l2, var(--dsw-alias-border-l1)); color: var(--dsw-alias-label-secondary); }
+.ia-md-hr { border: 0; border-top: 0.5px solid var(--dsw-alias-border-l1); margin: 4px 0; }
 `;
 
     /* ------------------------------------------------------------------ */

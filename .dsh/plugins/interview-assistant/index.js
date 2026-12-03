@@ -11,11 +11,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { KNOWLEDGE_LIST } from './knowledge.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
-/** The route carrier, the trust fence, and the live-agent registry. */
-export const inject = ['webServer', 'connection', 'agents'];
+/** The route carrier, the trust fence, the live-agent registry, and the LLM. */
+export const inject = ['webServer', 'connection', 'agents', 'llm', 'agentDefaultModel'];
 
 /** The exact route path the browser half calls. */
 export const ROUTE_PATH = '/interview-assistant/resume-update';
@@ -49,6 +50,18 @@ export const SETTINGS_ROUTE_PATH = '/interview-assistant/settings';
 
 /** Route saving the settings document. */
 export const SETTINGS_SAVE_ROUTE_PATH = '/interview-assistant/settings/save';
+
+/** Route converting a natural-language schedule to a cron expression via the LLM. */
+export const SETTINGS_PARSE_ROUTE_PATH = '/interview-assistant/settings/parse';
+
+/** Route serving the knowledge-review content. */
+export const KNOWLEDGE_ROUTE_PATH = '/interview-assistant/knowledge';
+
+/** Route syncing .data to Tencent COS via the Agent. */
+export const COS_SYNC_ROUTE_PATH = '/interview-assistant/cos-sync';
+
+/** Route validating the COS connection config. */
+export const COS_TEST_ROUTE_PATH = '/interview-assistant/cos-test';
 
 /** Résumé manifest (编号 / 名称 / 投递 / 面试 / 路径), git-ignored. */
 const RESUMES_FILE = path.join(HERE, '.data', 'resumes.json');
@@ -279,12 +292,24 @@ function readSettings() {
     /* 首次运行 */
   }
   const a = raw.autoScreen !== null && typeof raw.autoScreen === 'object' ? raw.autoScreen : {};
+  const c = raw.cosSync !== null && typeof raw.cosSync === 'object' ? raw.cosSync : {};
+  const as = c.autoSync !== null && typeof c.autoSync === 'object' ? c.autoSync : {};
   return {
     autoScreen: {
       enabled: a.enabled === true,
-      startHour: typeof a.startHour === 'number' ? a.startHour : 9,
-      endHour: typeof a.endHour === 'number' ? a.endHour : 18,
-      intervalMinutes: typeof a.intervalMinutes === 'number' ? a.intervalMinutes : 30,
+      naturalLanguage: typeof a.naturalLanguage === 'string' ? a.naturalLanguage : '',
+      cron: typeof a.cron === 'string' ? a.cron : '',
+    },
+    cosSync: {
+      region: typeof c.region === 'string' ? c.region : '',
+      bucket: typeof c.bucket === 'string' ? c.bucket : '',
+      secretId: typeof c.secretId === 'string' ? c.secretId : '',
+      secretKey: typeof c.secretKey === 'string' ? c.secretKey : '',
+      autoSync: {
+        enabled: as.enabled === true,
+        naturalLanguage: typeof as.naturalLanguage === 'string' ? as.naturalLanguage : '',
+        cron: typeof as.cron === 'string' ? as.cron : '',
+      },
     },
   };
 }
@@ -313,25 +338,119 @@ function screenJobs() {
   return updated;
 }
 
-/** Compute the next auto-screen instant from the settings, or null when disabled. */
-function nextScreenRun(settings, now = Date.now()) {
-  const { enabled, startHour, endHour, intervalMinutes } = settings;
-  if (!enabled) return null;
-  const interval = Math.max(1, Math.floor(intervalMinutes) || 30);
-  const start = Math.max(0, Math.min(23, startHour ?? 9));
-  const end = Math.max(start + 1, Math.min(24, endHour ?? 18));
-
-  let candidate = new Date(now);
-  candidate.setSeconds(0, 0);
-  const rem = candidate.getMinutes() % interval;
-  if (rem !== 0) candidate.setMinutes(candidate.getMinutes() + (interval - rem));
-  if (candidate.getTime() <= now) candidate = new Date(candidate.getTime() + interval * 60000);
-
-  if (candidate.getHours() < start || candidate.getHours() >= end) {
-    candidate.setDate(candidate.getDate() + 1);
-    candidate.setHours(start, 0, 0, 0);
+/** Match one cron field (minute/hour/day/month/weekday) against a value. */
+function matchField(field, value) {
+  if (field === '*') return true;
+  for (const part of field.split(',')) {
+    const p = part.trim();
+    if (p === '*') return true;
+    if (p.includes('/')) {
+      const [base, stepRaw] = p.split('/');
+      const step = parseInt(stepRaw, 10);
+      if (!Number.isInteger(step) || step <= 0) continue;
+      if (base === '*') {
+        if (value % step === 0) return true;
+        continue;
+      }
+      if (base.includes('-')) {
+        const [lo, hi] = base.split('-').map(Number);
+        if (value >= lo && value <= hi && (value - lo) % step === 0) return true;
+        continue;
+      }
+      continue;
+    }
+    if (p.includes('-')) {
+      const [lo, hi] = p.split('-').map(Number);
+      if (value >= lo && value <= hi) return true;
+      continue;
+    }
+    if (parseInt(p, 10) === value) return true;
   }
-  return candidate.getTime();
+  return false;
+}
+
+/** Whether a date satisfies a 5-field cron expression. */
+function cronMatches(cron, date) {
+  const fields = String(cron).trim().split(/\s+/);
+  if (fields.length !== 5) return false;
+  return (
+    matchField(fields[0], date.getMinutes()) &&
+    matchField(fields[1], date.getHours()) &&
+    matchField(fields[2], date.getDate()) &&
+    matchField(fields[3], date.getMonth() + 1) &&
+    matchField(fields[4], date.getDay())
+  );
+}
+
+/** Compute the next instant a cron fires, scanning minute-by-minute up to 7 days. */
+function nextCronRun(cron, now = Date.now()) {
+  if (typeof cron !== 'string' || cron.trim() === '') return null;
+  let t = new Date(now);
+  t.setSeconds(0, 0);
+  t = new Date(t.getTime() + 60000);
+  const horizon = new Date(t.getTime() + 7 * 24 * 3600000);
+  for (; t.getTime() <= horizon.getTime(); t = new Date(t.getTime() + 60000)) {
+    if (cronMatches(cron, t)) return t.getTime();
+  }
+  return null;
+}
+
+/** Pull a 5-field cron expression out of free-form model output. */
+function extractCron(raw) {
+  const cleaned = String(raw)
+    .replace(/```[a-zA-Z]*/g, ' ')
+    .replace(/`/g, ' ')
+    .replace(/[。，,;.!！；]/g, ' ');
+  const tokens = cleaned.split(/\s+/).filter(Boolean);
+  const isField = (token) => /^[0-9*/\-,]+$/.test(token);
+  for (let i = 0; i <= tokens.length - 5; i++) {
+    const five = tokens.slice(i, i + 5);
+    if (five.every(isField)) {
+      // 若后面还跟一个字段（秒在前），则当作 6 字段 cron 并丢弃秒。
+      const sixth = tokens[i + 5];
+      if (sixth !== undefined && isField(sixth)) return tokens.slice(i + 1, i + 6).join(' ');
+      return five.join(' ');
+    }
+  }
+  return null;
+}
+
+/** Recursively list files under the .data directory (absolute paths). */
+function listDataFiles() {
+  const root = path.join(HERE, '.data');
+  const files = [];
+  const walk = (dir) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isFile()) files.push(full);
+      else if (entry.isDirectory()) walk(full);
+    }
+  };
+  walk(root);
+  return files;
+}
+
+/** Build the instruction the Agent follows to sync .data to COS. */
+function buildSyncInstruction(targetDir) {
+  const files = listDataFiles();
+  return [
+    '请把面试助手的本地数据同步到腾讯云 COS。',
+    '',
+    `COS 目标目录：${targetDir}`,
+    '',
+    files.length === 0
+      ? '本地 .data 目录目前没有文件，直接汇报「没有需要同步的数据」即可。'
+      : '请用 mcp__cos__putObject 工具逐个上传下面的本地文件（fileName 保持原文件名，targetDir 设为上面的目标目录）：',
+    ...files.map((f) => `- ${f}`),
+    '',
+    '完成后在对话里汇报：上传了哪些文件、各自在 COS 中的路径。',
+  ].join('\n');
 }
 
 /**
@@ -736,17 +855,187 @@ export function apply(ctx) {
       sendJson(res, 400, { ok: false, error: 'body must be a JSON object' });
       return;
     }
-    const a = body.autoScreen !== null && typeof body.autoScreen === 'object' ? body.autoScreen : {};
+    const previous = readSettings();
+    const a = body.autoScreen !== null && typeof body.autoScreen === 'object' ? body.autoScreen : previous.autoScreen;
+    const c = body.cosSync !== null && typeof body.cosSync === 'object' ? { ...previous.cosSync, ...body.cosSync } : previous.cosSync;
+    const as = c.autoSync !== null && typeof c.autoSync === 'object' ? c.autoSync : {};
     const settings = {
       autoScreen: {
         enabled: a.enabled === true,
-        startHour: typeof a.startHour === 'number' ? Math.max(0, Math.min(23, Math.floor(a.startHour))) : 9,
-        endHour: typeof a.endHour === 'number' ? Math.max(0, Math.min(24, Math.floor(a.endHour))) : 18,
-        intervalMinutes: typeof a.intervalMinutes === 'number' ? Math.max(1, Math.floor(a.intervalMinutes)) : 30,
+        naturalLanguage: typeof a.naturalLanguage === 'string' ? a.naturalLanguage : '',
+        cron: typeof a.cron === 'string' ? a.cron.trim() : '',
+      },
+      cosSync: {
+        region: typeof c.region === 'string' ? c.region.trim() : '',
+        bucket: typeof c.bucket === 'string' ? c.bucket.trim() : '',
+        secretId: typeof c.secretId === 'string' ? c.secretId.trim() : '',
+        secretKey: typeof c.secretKey === 'string' ? c.secretKey.trim() : '',
+        autoSync: {
+          enabled: as.enabled === true,
+          naturalLanguage: typeof as.naturalLanguage === 'string' ? as.naturalLanguage : '',
+          cron: typeof as.cron === 'string' ? as.cron.trim() : '',
+        },
       },
     };
     writeSettings(settings);
     sendJson(res, 200, { ok: true, settings });
+  };
+
+  const convertToCron = async (naturalLanguage) => {
+    const selection = ctx.agentDefaultModel.currentSelection();
+    if (selection === undefined || typeof selection.provider !== 'string' || typeof selection.model !== 'string') {
+      throw new Error('未配置默认模型，无法转换');
+    }
+    const system = '你是定时任务表达式助手。把用户的中文时间描述转换成一个标准 5 字段 cron 表达式（分 时 日 月 周），字段之间用单个空格分隔。只输出 cron 表达式本身，不要任何解释、标点或代码块。';
+    let text = '';
+    let reasoning = '';
+    const signal = AbortSignal.timeout(30000);
+    for await (const chunk of ctx.llm.stream({
+      provider: selection.provider,
+      model: selection.model,
+      ...(selection.reasoningEffort ? { reasoningEffort: selection.reasoningEffort } : {}),
+      system,
+      messages: [{ role: 'user', content: [{ type: 'text', text: naturalLanguage }] }],
+      temperature: 0,
+      signal,
+    })) {
+      if (chunk.type === 'text-delta') text += chunk.text;
+      else if (chunk.type === 'reasoning-delta') reasoning += chunk.text;
+    }
+    const cron = extractCron(text !== '' ? text : reasoning);
+    if (cron === null) {
+      const snippet = (text || reasoning).replace(/\s+/g, ' ').trim().slice(0, 160);
+      throw new Error(snippet === '' ? '模型未返回内容' : `模型未返回有效的 cron 表达式（返回：${snippet}）`);
+    }
+    return cron;
+  };
+
+  const parseHandler = async (req, res) => {
+    if (rejected(req, res)) return;
+    if (req.method !== 'POST') {
+      res.statusCode = 405;
+      res.setHeader('allow', 'POST');
+      res.end();
+      return;
+    }
+    let body;
+    try {
+      body = JSON.parse(await readBody(req));
+    } catch (error) {
+      sendJson(res, 400, { ok: false, error: error instanceof Error ? error.message : 'invalid body' });
+      return;
+    }
+    const naturalLanguage = body !== null && typeof body === 'object' && typeof body.naturalLanguage === 'string' ? body.naturalLanguage.trim() : '';
+    if (naturalLanguage === '') {
+      sendJson(res, 400, { ok: false, error: '请输入时间描述' });
+      return;
+    }
+    try {
+      const cron = await convertToCron(naturalLanguage);
+      sendJson(res, 200, { ok: true, cron });
+    } catch (error) {
+      sendJson(res, 502, { ok: false, error: error instanceof Error ? error.message : String(error) });
+    }
+  };
+
+  const knowledgeHandler = async (req, res) => {
+    if (rejected(req, res)) return;
+    if (req.method !== 'GET') {
+      res.statusCode = 405;
+      res.setHeader('allow', 'GET');
+      res.end();
+      return;
+    }
+    sendJson(res, 200, { ok: true, knowledge: KNOWLEDGE_LIST });
+  };
+
+  const cosSyncHandler = async (req, res) => {
+    if (rejected(req, res)) return;
+    if (req.method !== 'POST') {
+      res.statusCode = 405;
+      res.setHeader('allow', 'POST');
+      res.end();
+      return;
+    }
+    let body;
+    try {
+      body = JSON.parse(await readBody(req));
+    } catch (error) {
+      sendJson(res, 400, { ok: false, error: error instanceof Error ? error.message : 'invalid body' });
+      return;
+    }
+    if (body === null || typeof body !== 'object') {
+      sendJson(res, 400, { ok: false, error: 'body must be a JSON object' });
+      return;
+    }
+    const region = typeof body.region === 'string' ? body.region.trim() : '';
+    const bucket = typeof body.bucket === 'string' ? body.bucket.trim() : '';
+    const secretId = typeof body.secretId === 'string' ? body.secretId.trim() : '';
+    const secretKey = typeof body.secretKey === 'string' ? body.secretKey.trim() : '';
+    const targetDir = 'interview-assistant';
+
+    const previous = readSettings();
+    writeSettings({ ...previous, cosSync: { ...previous.cosSync, region, bucket, secretId, secretKey } });
+
+    const instruction = buildSyncInstruction(targetDir);
+
+    const sessionId = typeof body.sessionId === 'string' && body.sessionId !== '' ? body.sessionId : undefined;
+    const agent = (sessionId !== undefined ? ctx.agents.get(sessionId) : undefined) ?? ctx.agents.roots()[0];
+    if (agent === undefined) {
+      sendJson(res, 409, { ok: false, error: '没有可用的会话 Agent：请先在对话里打开一个会话，再同步' });
+      return;
+    }
+
+    const message = {
+      role: 'user',
+      content: [{ type: 'text', text: instruction }],
+      source: { kind: 'user' },
+      id: randomUUID(),
+    };
+
+    try {
+      agent.followup(message);
+    } catch (error) {
+      sendJson(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) });
+      return;
+    }
+
+    sendJson(res, 200, { ok: true, targetDir });
+  };
+
+  const cosTestHandler = async (req, res) => {
+    if (rejected(req, res)) return;
+    if (req.method !== 'POST') {
+      res.statusCode = 405;
+      res.setHeader('allow', 'POST');
+      res.end();
+      return;
+    }
+    let body;
+    try {
+      body = JSON.parse(await readBody(req));
+    } catch (error) {
+      sendJson(res, 400, { ok: false, error: error instanceof Error ? error.message : 'invalid body' });
+      return;
+    }
+    if (body === null || typeof body !== 'object') {
+      sendJson(res, 400, { ok: false, error: 'body must be a JSON object' });
+      return;
+    }
+    const region = typeof body.region === 'string' ? body.region.trim() : '';
+    const bucket = typeof body.bucket === 'string' ? body.bucket.trim() : '';
+    const secretId = typeof body.secretId === 'string' ? body.secretId.trim() : '';
+    const secretKey = typeof body.secretKey === 'string' ? body.secretKey.trim() : '';
+    const missing = [];
+    if (region === '') missing.push('Region');
+    if (bucket === '') missing.push('Bucket');
+    if (secretId === '') missing.push('SecretId');
+    if (secretKey === '') missing.push('SecretKey');
+    if (missing.length > 0) {
+      sendJson(res, 400, { ok: false, error: `配置不完整，缺少：${missing.join('、')}` });
+      return;
+    }
+    sendJson(res, 200, { ok: true });
   };
 
   ctx.effect(
@@ -799,11 +1088,31 @@ export function apply(ctx) {
     `interview-assistant: POST ${SETTINGS_SAVE_ROUTE_PATH}`,
   );
 
+  ctx.effect(
+    () => ctx.webServer.register({ kind: 'exact', path: SETTINGS_PARSE_ROUTE_PATH, handler: parseHandler }),
+    `interview-assistant: POST ${SETTINGS_PARSE_ROUTE_PATH}`,
+  );
+
+  ctx.effect(
+    () => ctx.webServer.register({ kind: 'exact', path: KNOWLEDGE_ROUTE_PATH, handler: knowledgeHandler }),
+    `interview-assistant: GET ${KNOWLEDGE_ROUTE_PATH}`,
+  );
+
+  ctx.effect(
+    () => ctx.webServer.register({ kind: 'exact', path: COS_SYNC_ROUTE_PATH, handler: cosSyncHandler }),
+    `interview-assistant: POST ${COS_SYNC_ROUTE_PATH}`,
+  );
+
+  ctx.effect(
+    () => ctx.webServer.register({ kind: 'exact', path: COS_TEST_ROUTE_PATH, handler: cosTestHandler }),
+    `interview-assistant: POST ${COS_TEST_ROUTE_PATH}`,
+  );
+
   ctx.effect(() => {
     let timer;
     const schedule = () => {
       const settings = readSettings().autoScreen;
-      const next = nextScreenRun(settings, Date.now());
+      const next = settings.enabled ? nextCronRun(settings.cron, Date.now()) : null;
       if (next === null) {
         timer = setTimeout(schedule, 30000);
       } else {
@@ -821,4 +1130,36 @@ export function apply(ctx) {
     schedule();
     return () => clearTimeout(timer);
   }, 'interview-assistant: auto screen timer');
+
+  ctx.effect(() => {
+    let timer;
+    const schedule = () => {
+      const auto = readSettings().cosSync.autoSync;
+      const next = auto.enabled ? nextCronRun(auto.cron, Date.now()) : null;
+      if (next === null) {
+        timer = setTimeout(schedule, 30000);
+      } else {
+        timer = setTimeout(async () => {
+          try {
+            const instruction = buildSyncInstruction('interview-assistant');
+            const agent = ctx.agents.roots()[0];
+            if (agent !== undefined) {
+              agent.followup({
+                role: 'user',
+                content: [{ type: 'text', text: instruction }],
+                source: { kind: 'user' },
+                id: randomUUID(),
+              });
+            }
+          } catch {
+            /* 保留旧数据 */
+          }
+          schedule();
+        }, Math.max(1000, next - Date.now()));
+      }
+      if (typeof timer.unref === 'function') timer.unref();
+    };
+    schedule();
+    return () => clearTimeout(timer);
+  }, 'interview-assistant: auto cos sync timer');
 }
